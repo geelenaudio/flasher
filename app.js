@@ -144,21 +144,23 @@ function renderHint() {
 async function probeImage(url) {
   try {
     const head = await fetch(url, { method: "HEAD" });
-    if (head.ok) {
-      const len = Number(head.headers.get("content-length") || 0);
-      return { ok: true, bytes: len };
-    }
+    if (head.ok) return { ok: true };
     if (head.status === 405) {
       const ranged = await fetch(url, { method: "GET", headers: { Range: "bytes=0-0" } });
-      if (ranged.ok || ranged.status === 206) {
-        const len = Number(ranged.headers.get("content-length") || 0);
-        return { ok: true, bytes: len };
-      }
+      if (ranged.ok || ranged.status === 206) return { ok: true };
     }
-    return { ok: false, bytes: 0 };
+    return { ok: false };
   } catch {
-    return { ok: false, bytes: 0 };
+    return { ok: false };
   }
+}
+
+// GitHub Pages gzips .bin files. HEAD Content-Length is then the compressed
+// size, so measure the decoded body before comparing with flash size.
+async function imageBytes(url) {
+  const res = await fetch(url);
+  if (!res.ok) return 0;
+  return (await res.arrayBuffer()).byteLength;
 }
 
 function currentRelease() {
@@ -250,13 +252,15 @@ async function updateFlash() {
   if (!probe.ok) {
     els.flashStatus.className = "status error";
     els.flashStatus.textContent =
-      `${board.label} is not on the installer for ${rel.tag_name}. Releases before v0.3.0 ship the four 8 MB images only. Download still works for files that exist, or flash a local Docker image.`;
+      `${board.label} is not on the installer for ${rel.tag_name}. Download still works for files that exist, or flash a local Docker image.`;
     return;
   }
-  if (probe.bytes && probe.bytes !== board.flashBytes) {
+  const bytes = await imageBytes(url);
+  if (gen !== flashGen) return;
+  if (bytes !== board.flashBytes) {
     els.flashStatus.className = "status error";
     els.flashStatus.textContent =
-      `${expectedName(board, rel.tag_name)} is ${probe.bytes} bytes; ${board.label} needs a ${board.flashBytes}-byte factory image.`;
+      `${expectedName(board, rel.tag_name)} is ${bytes} bytes; ${board.label} needs a ${board.flashBytes}-byte factory image.`;
     return;
   }
 
