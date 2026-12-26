@@ -7,15 +7,31 @@ factory images over USB. Live site:
 Chrome, Edge, Opera, and Firefox 151+ can flash in the page (Web Serial).
 Safari cannot; it gets a download plus an `esptool` command.
 
+Pick the exact board: Amped or Louder, ESP32 or ESP32-S3, and 4 MB / 8 MB /
+16 MB where those modules exist. USB cannot see flash size or the Amped /
+Louder pin map.
+
 ## How it works
 
 The version dropdown calls the public GitHub Releases API. ESP Web Tools
 must `fetch()` the `.bin`, and GitHub’s download CDN has no CORS headers, so
 CI copies those public factory files onto this Pages site under `firmware/<tag>/`.
+Each copied file is checked against `SHA256SUMS.txt` and the GitHub asset
+digest when those are present.
 
 Paretoamp dispatches this Pages workflow after it attaches factory images
-to a release. An hourly run copies anything that dispatch missed. You can
-also run **Actions → Pages → Run workflow**.
+to a release. v0.3.0 ships all six factory images. Older tags ship the
+four 8 MB images only; the installer then reports that the 4 MB or N16R8
+file is missing. An hourly run copies anything that dispatch missed. You
+can also run **Actions → Pages → Run workflow**.
+
+## Custom pin-out
+
+A custom image is built on the user's computer with the firmware Docker
+runtime `ghcr.io/geelenaudio/paretoamp-builder:vX.Y.Z`, tagged with the
+same SemVer as the firmware release. Flash the result from
+**Flash a local image** on this page. Tutorial on the installer and in
+[docs/custom-firmware.md](https://github.com/geelenaudio/paretoamp/blob/main/docs/custom-firmware.md).
 
 ## Local preview
 
@@ -23,6 +39,10 @@ Web Serial allows `http://localhost`. Factory copies are absent until you
 mirror a release (Flash will say so; Download still hits GitHub).
 
 ```sh
+python3 scripts/sync_firmware.py firmware
+# optional: copy six-board factory images from a local firmware build
+# mkdir -p firmware/v0.3.0
+# cp ../ESP32_AudioPlatform/pareto-amp/dist/pareto-amp-*-v0.3.0.bin firmware/v0.3.0/
 python3 -m http.server 8080
 ```
 
