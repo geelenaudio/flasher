@@ -8,10 +8,62 @@ const FILTERS = [
   { usbVendorId: 0x067b }, // PL2303
 ];
 
-const SLUGS = {
-  amped: { esp32: "amped-esp32", s3: "amped-esp32s3" },
-  louder: { esp32: "louder-esp32", s3: "louder-esp32s3" },
-};
+const BOARDS = [
+  {
+    id: "amped-esp32",
+    label: "Amped-ESP32 8 MB",
+    slug: "amped-esp32",
+    chip: "esp32",
+    chipFamily: "ESP32",
+    flashBytes: 8 * 1024 * 1024,
+    port: "/dev/ttyUSB0",
+  },
+  {
+    id: "amped-esp32-4mb",
+    label: "Amped-ESP32 4 MB",
+    slug: "amped-esp32-4mb",
+    chip: "esp32",
+    chipFamily: "ESP32",
+    flashBytes: 4 * 1024 * 1024,
+    port: "/dev/ttyUSB0",
+  },
+  {
+    id: "louder-esp32",
+    label: "Louder-ESP32",
+    slug: "louder-esp32",
+    chip: "esp32",
+    chipFamily: "ESP32",
+    flashBytes: 8 * 1024 * 1024,
+    port: "/dev/ttyUSB0",
+  },
+  {
+    id: "amped-esp32s3",
+    label: "Amped-ESP32-S3 N8R8",
+    slug: "amped-esp32s3",
+    chip: "esp32s3",
+    chipFamily: "ESP32-S3",
+    flashBytes: 8 * 1024 * 1024,
+    port: "/dev/ttyACM0",
+  },
+  {
+    id: "amped-esp32s3-n16r8",
+    label: "Amped-ESP32-S3 N16R8",
+    slug: "amped-esp32s3-n16r8",
+    chip: "esp32s3",
+    chipFamily: "ESP32-S3",
+    flashBytes: 16 * 1024 * 1024,
+    port: "/dev/ttyACM0",
+  },
+  {
+    id: "louder-esp32s3",
+    label: "Louder-ESP32-S3",
+    slug: "louder-esp32s3",
+    chip: "esp32s3",
+    chipFamily: "ESP32-S3",
+    flashBytes: 8 * 1024 * 1024,
+    port: "/dev/ttyACM0",
+  },
+];
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,115 +75,89 @@ const els = {
   flashStatus: $("flash-status"),
   downloads: $("downloads"),
   installBtn: $("install-btn"),
+  localInstallBtn: $("local-install-btn"),
+  localBin: $("local-bin"),
+  localStatus: $("local-status"),
   noSerial: $("no-serial"),
   identify: $("btn-identify"),
   identifyAll: $("btn-identify-all"),
 };
 
 let releases = [];
-let usbHint = { product: null, chip: null, label: "" };
+let usbHint = { chip: null, label: "" };
 let manifestObjectUrl = null;
+let localManifestUrl = null;
+let localFirmwareUrl = null;
 let flashGen = 0;
 
-function product() {
-  const picked = document.querySelector('input[name="product"]:checked');
-  return picked ? picked.value : "amped";
+function selectedBoard() {
+  const picked = document.querySelector('input[name="board"]:checked');
+  return BOARDS.find((b) => b.id === (picked ? picked.value : "amped-esp32")) || BOARDS[0];
 }
 
-function filename(slug, tag) {
-  return `pareto-amp-${slug}-${tag}.bin`;
+function expectedName(board, tag) {
+  return `pareto-amp-${board.slug}-${tag}.bin`;
 }
 
-function assetFor(rel, slug) {
-  const assets = rel.assets || [];
-  const exact = filename(slug, rel.tag_name);
-  return (
-    assets.find((a) => a.name === exact) ||
-    assets.find((a) => a.name.startsWith(`pareto-amp-${slug}-`) && a.name.endsWith(".bin")) ||
-    null
-  );
+function assetFor(rel, board) {
+  const exact = expectedName(board, rel.tag_name);
+  return (rel.assets || []).find((a) => a.name === exact) || null;
 }
 
-function localFirmwareUrl(rel, slug) {
-  const asset = assetFor(rel, slug);
-  const name = asset ? asset.name : filename(slug, rel.tag_name);
+function localFirmwareHref(rel, board) {
+  const asset = assetFor(rel, board);
+  const name = asset ? asset.name : expectedName(board, rel.tag_name);
   return new URL(`firmware/${rel.tag_name}/${name}`, BASE).href;
 }
 
-function githubDownloadUrl(rel, slug) {
-  const asset = assetFor(rel, slug);
+function githubDownloadUrl(rel, board) {
+  const asset = assetFor(rel, board);
   if (asset && asset.browser_download_url) return asset.browser_download_url;
-  const tag = rel.tag_name;
-  const name = filename(slug, tag);
-  return `https://github.com/${REPO}/releases/download/${tag}/${name}`;
-}
-
-function chipFlag(slug) {
-  return slug.endsWith("s3") ? "esp32s3" : "esp32";
-}
-
-function portExample(slug) {
-  return slug.endsWith("s3") ? "/dev/ttyACM0" : "/dev/ttyUSB0";
+  return `https://github.com/${REPO}/releases/download/${rel.tag_name}/${expectedName(board, rel.tag_name)}`;
 }
 
 function vendorHint(vid) {
   const id = typeof vid === "number" ? vid : parseInt(vid, 10);
   if (id === 0x1a86) {
-    return {
-      product: "louder",
-      chip: "esp32",
-      label: "CH340 UART bridge — likely Louder-ESP32. Override if this is Amped.",
-    };
+    return { chip: "esp32", label: "CH340 UART bridge — ESP32 WROVER. Pick the exact 4 MB / 8 MB and Amped / Louder module." };
   }
   if (id === 0x10c4) {
-    return {
-      product: "amped",
-      chip: "esp32",
-      label: "Silicon Labs CP210x — likely Amped-ESP32. Override if this is Louder.",
-    };
+    return { chip: "esp32", label: "Silicon Labs CP210x — ESP32. Pick the exact board; USB cannot see flash size." };
   }
   if (id === 0x303a) {
-    return {
-      product: null,
-      chip: "s3",
-      label: "Espressif USB (S3). Still pick Amped or Louder — USB cannot tell them apart.",
-    };
+    return { chip: "s3", label: "Espressif USB (S3). Pick N8R8, N16R8, Amped, or Louder yourself." };
   }
   if (id === 0x0403) {
-    return { product: null, chip: "esp32", label: "FTDI UART adapter. Pick Amped or Louder yourself." };
+    return { chip: "esp32", label: "FTDI UART adapter. Pick the exact board yourself." };
   }
   if (Number.isFinite(id) && id > 0) {
     const hex = id.toString(16).padStart(4, "0");
-    return { product: null, chip: null, label: `USB vendor 0x${hex}. Pick Amped or Louder yourself.` };
+    return { chip: null, label: `USB vendor 0x${hex}. Pick the exact board yourself.` };
   }
-  return { product: null, chip: null, label: "" };
-}
-
-function setProduct(value) {
-  const radio = document.querySelector(`input[name="product"][value="${value}"]`);
-  if (radio) radio.checked = true;
+  return { chip: null, label: "" };
 }
 
 function renderHint() {
-  if (!usbHint.label) {
-    els.usbHint.textContent = "";
-    return;
-  }
-  els.usbHint.innerHTML = `USB hint: <strong>${usbHint.label}</strong>`;
+  els.usbHint.textContent = usbHint.label ? `USB hint: ${usbHint.label}` : "";
 }
 
-async function assetExists(url) {
+async function probeImage(url) {
   try {
     const head = await fetch(url, { method: "HEAD" });
-    if (head.ok) return true;
-    if (head.status !== 404 && head.status !== 405) return false;
+    if (head.ok) {
+      const len = Number(head.headers.get("content-length") || 0);
+      return { ok: true, bytes: len };
+    }
     if (head.status === 405) {
       const ranged = await fetch(url, { method: "GET", headers: { Range: "bytes=0-0" } });
-      return ranged.ok || ranged.status === 206;
+      if (ranged.ok || ranged.status === 206) {
+        const len = Number(ranged.headers.get("content-length") || 0);
+        return { ok: true, bytes: len };
+      }
     }
-    return false;
+    return { ok: false, bytes: 0 };
   } catch {
-    return false;
+    return { ok: false, bytes: 0 };
   }
 }
 
@@ -140,28 +166,63 @@ function currentRelease() {
   return releases.find((r) => r.tag_name === tag) || null;
 }
 
-function updateDownloads() {
-  const rel = currentRelease();
-  const tag = rel ? rel.tag_name : "";
-  const slugs = SLUGS[product()];
-  els.downloads.innerHTML = "";
-  if (!rel || !tag) return;
+function setManifest(button, manifest, slot) {
+  if (slot === "local") {
+    if (localManifestUrl) URL.revokeObjectURL(localManifestUrl);
+    localManifestUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" }));
+    button.manifest = localManifestUrl;
+  } else {
+    if (manifestObjectUrl) URL.revokeObjectURL(manifestObjectUrl);
+    manifestObjectUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" }));
+    button.manifest = manifestObjectUrl;
+  }
+  button.classList.remove("hidden");
+}
 
-  for (const [kind, slug] of [
-    ["ESP32 (WROVER)", slugs.esp32],
-    ["ESP32-S3", slugs.s3],
-  ]) {
-    const asset = assetFor(rel, slug);
-    const file = asset ? asset.name : filename(slug, tag);
-    const href = githubDownloadUrl(rel, slug);
+function manifestFor(board, path, version) {
+  return {
+    name: "Pareto Amp",
+    version,
+    new_install_prompt_erase: true,
+    new_install_improv_wait_time: 0,
+    builds: [{ chipFamily: board.chipFamily, parts: [{ path, offset: 0 }] }],
+  };
+}
+
+async function updateDownloads() {
+  const rel = currentRelease();
+  const selected = selectedBoard();
+  els.downloads.innerHTML = "";
+  if (!rel) return;
+
+  for (const board of BOARDS) {
+    const hrefLocal = localFirmwareHref(rel, board);
+    const probe = await probeImage(hrefLocal);
+    const file = expectedName(board, rel.tag_name);
     const row = document.createElement("div");
     row.className = "dl-row";
-    const highlight = usbHint.chip === "s3" ? kind.includes("S3") : usbHint.chip === "esp32" ? kind.includes("WROVER") : false;
-    row.innerHTML = `
-      <a class="btn btn-secondary" href="${href}">${file}</a>
-      <span>${kind}${highlight ? " · matches USB hint" : ""}</span>
-      <pre>esptool --chip ${chipFlag(slug)} --port ${portExample(slug)} write-flash 0x0 ${file}</pre>
-    `;
+    const title = document.createElement("strong");
+    title.textContent = board.label;
+    const link = document.createElement("a");
+    link.className = "btn btn-secondary";
+    if (probe.ok || assetFor(rel, board)) {
+      link.href = probe.ok ? hrefLocal : githubDownloadUrl(rel, board);
+      link.textContent = file;
+    } else {
+      link.href = githubDownloadUrl(rel, board);
+      link.textContent = file;
+      link.setAttribute("aria-disabled", "true");
+    }
+    const meta = document.createElement("span");
+    const bits = [`${board.flashBytes / (1024 * 1024)} MB`, board.chip];
+    if (board.id === selected.id) bits.push("selected");
+    if (usbHint.chip === "s3" && board.chip === "esp32s3") bits.push("S3 USB hint");
+    if (usbHint.chip === "esp32" && board.chip === "esp32") bits.push("ESP32 USB hint");
+    if (!probe.ok && !assetFor(rel, board)) bits.push("not in this release");
+    meta.textContent = bits.join(" · ");
+    const pre = document.createElement("pre");
+    pre.textContent = `esptool --chip ${board.chip} --port ${board.port} write-flash 0x0 ${file}`;
+    row.append(title, link, meta, pre);
     els.downloads.appendChild(row);
   }
 }
@@ -169,6 +230,7 @@ function updateDownloads() {
 async function updateFlash() {
   const gen = ++flashGen;
   const rel = currentRelease();
+  const board = selectedBoard();
   const hasSerial = "serial" in navigator;
   els.noSerial.classList.toggle("hidden", hasSerial);
   els.installBtn.classList.add("hidden");
@@ -181,51 +243,32 @@ async function updateFlash() {
   }
   if (!rel) return;
 
-  const tag = rel.tag_name;
-  const slugs = SLUGS[product()];
-  const esp32Url = localFirmwareUrl(rel, slugs.esp32);
-  const s3Url = localFirmwareUrl(rel, slugs.s3);
-  const [hasEsp32, hasS3] = await Promise.all([assetExists(esp32Url), assetExists(s3Url)]);
+  const url = localFirmwareHref(rel, board);
+  const probe = await probeImage(url);
   if (gen !== flashGen) return;
 
-  if (!hasEsp32 && !hasS3) {
+  if (!probe.ok) {
     els.flashStatus.className = "status error";
     els.flashStatus.textContent =
-      "This version is not on the installer yet. The release workflow copies it here when it finishes. Download still works.";
+      `${board.label} is not on the installer for ${rel.tag_name}. Releases before v0.3.0 ship the four 8 MB images only. Download still works for files that exist, or flash a local Docker image.`;
+    return;
+  }
+  if (probe.bytes && probe.bytes !== board.flashBytes) {
+    els.flashStatus.className = "status error";
+    els.flashStatus.textContent =
+      `${expectedName(board, rel.tag_name)} is ${probe.bytes} bytes; ${board.label} needs a ${board.flashBytes}-byte factory image.`;
     return;
   }
 
-  const builds = [];
-  if (hasEsp32) {
-    builds.push({ chipFamily: "ESP32", parts: [{ path: esp32Url, offset: 0 }] });
-  }
-  if (hasS3) {
-    builds.push({ chipFamily: "ESP32-S3", parts: [{ path: s3Url, offset: 0 }] });
-  }
-
-  const manifest = {
-    name: "Pareto Amp",
-    version: tag.replace(/^v/, ""),
-    new_install_prompt_erase: true,
-    new_install_improv_wait_time: 0,
-    builds,
-  };
-  if (manifestObjectUrl) URL.revokeObjectURL(manifestObjectUrl);
-  manifestObjectUrl = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" }));
-  els.installBtn.manifest = manifestObjectUrl;
-  els.installBtn.classList.remove("hidden");
-  const missing = [];
-  if (!hasEsp32) missing.push("ESP32");
-  if (!hasS3) missing.push("ESP32-S3");
+  setManifest(els.installBtn, manifestFor(board, url, rel.tag_name.replace(/^v/, "")), "release");
   els.flashStatus.className = "status ok";
-  els.flashStatus.textContent = missing.length
-    ? `Ready. ${missing.join(" and ")} image not mirrored yet; Connect will use the chip that is present.`
-    : "Ready. Connect picks ESP32 vs ESP32-S3.";
+  els.flashStatus.textContent = `Ready. ${board.label}, ${board.chipFamily}, ${board.flashBytes / (1024 * 1024)} MB image.`;
 }
 
 function onSelectionChange() {
   updateDownloads();
   updateFlash();
+  updateLocal();
 }
 
 async function loadReleases() {
@@ -266,12 +309,10 @@ async function identify(allPorts) {
   }
   try {
     const port = await navigator.serial.requestPort(allPorts ? {} : { filters: FILTERS });
-    const info = port.getInfo();
-    usbHint = vendorHint(info.usbVendorId);
+    usbHint = vendorHint(port.getInfo().usbVendorId);
     renderHint();
-    if (usbHint.product) setProduct(usbHint.product);
     els.identifyStatus.className = "status ok";
-    els.identifyStatus.textContent = "Adapter noted. Connect and flash will ask you to pick the port again.";
+    els.identifyStatus.textContent = "Adapter noted. Pick the exact board above. Connect and flash will ask you to pick the port again.";
     onSelectionChange();
   } catch (err) {
     if (err && err.name === "NotFoundError") {
@@ -289,7 +330,6 @@ async function hintFromGranted() {
     const ports = await navigator.serial.getPorts();
     if (ports.length !== 1) return;
     usbHint = vendorHint(ports[0].getInfo().usbVendorId);
-    if (usbHint.product) setProduct(usbHint.product);
     renderHint();
     onSelectionChange();
   } catch {
@@ -297,12 +337,38 @@ async function hintFromGranted() {
   }
 }
 
-document.querySelectorAll('input[name="product"]').forEach((el) => {
+function updateLocal() {
+  const board = selectedBoard();
+  const file = els.localBin.files && els.localBin.files[0];
+  els.localInstallBtn.classList.add("hidden");
+  els.localStatus.className = "status";
+  els.localStatus.textContent = "";
+  if (!file) return;
+  if (!("serial" in navigator)) {
+    els.localStatus.className = "status error";
+    els.localStatus.textContent = "Local flash needs Chrome, Edge, Opera, or Firefox 151+.";
+    return;
+  }
+  if (file.size !== board.flashBytes) {
+    els.localStatus.className = "status error";
+    els.localStatus.textContent =
+      `${file.name} is ${file.size} bytes; ${board.label} needs a ${board.flashBytes}-byte factory image.`;
+    return;
+  }
+  if (localFirmwareUrl) URL.revokeObjectURL(localFirmwareUrl);
+  localFirmwareUrl = URL.createObjectURL(file);
+  setManifest(els.localInstallBtn, manifestFor(board, localFirmwareUrl, "local"), "local");
+  els.localStatus.className = "status ok";
+  els.localStatus.textContent = `Ready to flash ${file.name} onto ${board.label}.`;
+}
+
+document.querySelectorAll('input[name="board"]').forEach((el) => {
   el.addEventListener("change", onSelectionChange);
 });
 els.version.addEventListener("change", onSelectionChange);
 els.identify.addEventListener("click", () => identify(false));
 els.identifyAll.addEventListener("click", () => identify(true));
+els.localBin.addEventListener("change", updateLocal);
 
 if (!("serial" in navigator)) {
   $("identify-actions").classList.add("hidden");

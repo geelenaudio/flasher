@@ -33,7 +33,7 @@
 
       <h1>Pareto Amp installer</h1>
       <p class="lede">
-        Plug in the board over USB, pick Amped or Louder and a release, then
+        Plug in the board over USB, pick the exact module and a release, then
         flash. No extra apps on Chrome, Edge, Opera, or Firefox 151+.
         Safari cannot talk to serial ports — use Download instead.
       </p>
@@ -47,21 +47,39 @@
       </div>
 
       <section class="panel">
-        <h2>1. Product</h2>
-        <div class="choices" role="radiogroup" aria-label="Product">
+        <h2>1. Board</h2>
+        <div class="choices" role="radiogroup" aria-label="Board">
           <label class="choice">
-            <input type="radio" name="product" value="amped" checked />
-            Amped
+            <input type="radio" name="board" value="amped-esp32" checked />
+            Amped-ESP32 8 MB
           </label>
           <label class="choice">
-            <input type="radio" name="product" value="louder" />
-            Louder
+            <input type="radio" name="board" value="amped-esp32-4mb" />
+            Amped-ESP32 4 MB
+          </label>
+          <label class="choice">
+            <input type="radio" name="board" value="louder-esp32" />
+            Louder-ESP32
+          </label>
+          <label class="choice">
+            <input type="radio" name="board" value="amped-esp32s3" />
+            Amped-ESP32-S3 N8R8
+          </label>
+          <label class="choice">
+            <input type="radio" name="board" value="amped-esp32s3-n16r8" />
+            Amped-ESP32-S3 N16R8
+          </label>
+          <label class="choice">
+            <input type="radio" name="board" value="louder-esp32s3" />
+            Louder-ESP32-S3
           </label>
         </div>
         <p class="hint" id="usb-hint"></p>
-        <p class="note">
-          USB cannot tell Amped from Louder. An Amped image on a Louder board
-          leaves EQ in software. Override the radios if the hint is wrong.
+        <p class="note" id="board-note">
+          USB can hint the chip family. It cannot tell 4 MB from 8 MB, N8R8
+          from N16R8, or Amped from Louder. Pick the module printed on the
+          board. An 8 MB image on a 4 MB chip, or an N16R8 image on N8R8, is
+          the wrong flash layout and pin map.
         </p>
         <div class="actions" id="identify-actions">
           <button type="button" class="btn-secondary" id="btn-identify">
@@ -86,9 +104,10 @@
       <section class="panel">
         <h2>3. Flash</h2>
         <p class="note">
-          ESP32 vs ESP32-S3 is detected after Connect. If this is an S3 in
-          USB-audio mode, hold <strong>BOOT</strong>, tap <strong>RESET</strong>,
-          release BOOT, then Connect.
+          Connect checks the chip family. If this is an S3 in USB-audio mode,
+          hold <strong>BOOT</strong>, tap <strong>RESET</strong>, release BOOT,
+          then Connect. The selected image must match the board: flash size
+          and pin map are compile-time.
         </p>
         <div class="actions">
           <esp-web-install-button id="install-btn" class="hidden">
@@ -106,12 +125,77 @@
       </section>
 
       <section class="panel">
+        <h2>Flash a local image</h2>
+        <p class="note">
+          Use this for a Docker custom build. Pick the same exact board as
+          the image, then choose the <code>.bin</code> from
+          <code>docker/out/</code>. The file size must match the board flash
+          size.
+        </p>
+        <label class="field" for="local-bin">Factory image</label>
+        <input id="local-bin" type="file" accept=".bin,application/octet-stream" />
+        <div class="actions">
+          <esp-web-install-button id="local-install-btn" class="hidden">
+            <button slot="activate" type="button" class="btn-primary">
+              Connect and flash local image
+            </button>
+            <span slot="unsupported">This browser has no Web Serial.</span>
+            <span slot="not-allowed">Web Serial needs HTTPS (or localhost).</span>
+          </esp-web-install-button>
+        </div>
+        <p class="status" id="local-status"></p>
+      </section>
+
+      <section class="panel">
         <h2>Download</h2>
         <p class="note">
           Works in every desktop browser. Writes the same factory image with
           esptool.
         </p>
         <div class="downloads" id="downloads"></div>
+      </section>
+
+      <section class="panel" id="docker-tutorial">
+        <h2>Build a custom pin-out with Docker</h2>
+        <p class="note">
+          Official boards should use a release image above. Use Docker when
+          you need different GPIOs, or to attach an encoder, media buttons,
+          or a WS2812 strip to a known module. The container compiles on
+          your computer with PlatformIO. It does not compile in this tab.
+        </p>
+        <ol class="steps">
+          <li>
+            Install Docker, then clone the firmware tag you want to build:
+            <a href="https://github.com/geelenaudio/paretoamp">geelenaudio/paretoamp</a>.
+          </li>
+          <li>
+            From the repository root, pull the builder with that same
+            SemVer tag:
+            <pre>git clone --branch vX.Y.Z --depth 1 https://github.com/geelenaudio/paretoamp.git
+cd paretoamp
+docker pull ghcr.io/geelenaudio/paretoamp-builder:vX.Y.Z
+docker run --rm -p 8080:8080 -v "$PWD":/src -v pareto-pio-cache:/pio ghcr.io/geelenaudio/paretoamp-builder:vX.Y.Z</pre>
+            <code>:latest</code> tracks <code>main</code>. To build the
+            image yourself instead, run
+            <code>docker build -f docker/Dockerfile -t pareto-amp-builder .</code>
+            and use that local tag.
+          </li>
+          <li>
+            Open <a href="http://127.0.0.1:8080/">http://127.0.0.1:8080/</a>,
+            pick the base board, edit pins, validate, then build.
+          </li>
+          <li>
+            Come back here, keep the matching board selected, and use
+            <strong>Flash a local image</strong> with the
+            <code>.bin</code> from <code>docker/out/</code>.
+          </li>
+        </ol>
+        <p class="note">
+          Full tutorial, JSON examples, and pin rules:
+          <a href="https://github.com/geelenaudio/paretoamp/blob/main/docs/custom-firmware.md">docs/custom-firmware.md</a>.
+          Chip family, flash size, and Amped vs Louder stay tied to the base
+          env. A factory write still erases NVS.
+        </p>
       </section>
 
       <footer>
