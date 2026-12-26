@@ -27,10 +27,12 @@ can also run **Actions → Pages → Run workflow**.
 
 ## Custom pin-out
 
-A custom image is built on the user's computer with the firmware Docker
-runtime `ghcr.io/geelenaudio/paretoamp-builder:vX.Y.Z`, tagged with the
-same SemVer as the firmware release. Flash the result from
-**Flash a local image** on this page. Tutorial on the installer and in
+A custom image is built on the user's computer with the standalone
+firmware Docker runtime `ghcr.io/geelenaudio/paretoamp-builder:vX.Y.Z`,
+tagged with the same SemVer as the firmware release. Pull that image,
+open [http://127.0.0.1:8080/](http://127.0.0.1:8080/), and download the
+`.bin`. Flash the result from **Flash a local image** on this page.
+Tutorial on the installer and in
 [docs/custom-firmware.md](https://github.com/geelenaudio/paretoamp/blob/main/docs/custom-firmware.md).
 
 ## Local preview

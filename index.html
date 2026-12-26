@@ -160,23 +160,20 @@
         <p class="note">
           Official boards should use a release image above. Use Docker when
           you need different GPIOs, or to attach an encoder, media buttons,
-          or a WS2812 strip to a known module. The container compiles on
-          your computer with PlatformIO. It does not compile in this tab.
+          or a WS2812 strip to a known module. The container already
+          contains the firmware for that tag. It compiles on your computer
+          with PlatformIO. It does not compile in this tab.
         </p>
         <ol class="steps">
           <li>
-            Install Docker, then clone the firmware tag you want to build:
-            <a href="https://github.com/geelenaudio/paretoamp">geelenaudio/paretoamp</a>.
-          </li>
-          <li>
-            From the repository root, pull the builder with that same
-            SemVer tag:
-            <pre>git clone --branch vX.Y.Z --depth 1 https://github.com/geelenaudio/paretoamp.git
-cd paretoamp
-docker pull ghcr.io/geelenaudio/paretoamp-builder:vX.Y.Z
-docker run --rm -p 8080:8080 -v "$PWD":/src -v pareto-pio-cache:/pio ghcr.io/geelenaudio/paretoamp-builder:vX.Y.Z</pre>
+            Install Docker, then pull the builder with the same SemVer tag
+            as the firmware you want:
+            <pre>docker pull ghcr.io/geelenaudio/paretoamp-builder:vX.Y.Z
+docker run --rm -p 8080:8080 -v pareto-pio-cache:/pio ghcr.io/geelenaudio/paretoamp-builder:vX.Y.Z</pre>
             <code>:latest</code> tracks <code>main</code>. To build the
-            image yourself instead, run
+            image yourself instead, clone
+            <a href="https://github.com/geelenaudio/paretoamp">geelenaudio/paretoamp</a>
+            and run
             <code>docker build -f docker/Dockerfile -t pareto-amp-builder .</code>
             and use that local tag.
           </li>
@@ -185,9 +182,9 @@ docker run --rm -p 8080:8080 -v "$PWD":/src -v pareto-pio-cache:/pio ghcr.io/gee
             pick the base board, edit pins, validate, then build.
           </li>
           <li>
-            Come back here, keep the matching board selected, and use
-            <strong>Flash a local image</strong> with the
-            <code>.bin</code> from <code>docker/out/</code>.
+            Download the <code>.bin</code> from that page. Come back here,
+            keep the matching board selected, and use
+            <strong>Flash a local image</strong>.
           </li>
         </ol>
         <p class="note">
